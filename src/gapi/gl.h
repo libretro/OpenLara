@@ -337,9 +337,15 @@ extern struct retro_hw_render_callback hw_render;
         //#define GL_COMPARE_REF_TO_TEXTURE   GL_COMPARE_REF_TO_TEXTURE_EXT
     #else
         #include <AudioToolbox/AudioQueue.h>
-        #include <OpenGL/gl3.h>
-        #include <OpenGL/gl3ext.h>
-        #include <OpenGL/glext.h>
+
+        #ifdef __LIBRETRO__
+            // glsym already includes gl3.h, and glext.h conflicts with it
+            #define _GL_CORE_PROFILE
+        #else
+            #include <OpenGL/gl3.h>
+            #include <OpenGL/gl3ext.h>
+            #include <OpenGL/glext.h>
+        #endif
 
         // In OpenGL 2.1, the 16-bit RGB565 sized internal format is unavailable
         // (because macOS doesn't provide the GL_ARB_ES2_compatibility extension),
@@ -350,9 +356,11 @@ extern struct retro_hw_render_callback hw_render;
         // In compatibility mode, macOS only provides OpenGL 2.1 (no VAO), but it does
         // support the Apple-specific VAO extension which is older and in all relevant
         // parts 100% compatible. So use those functions instead.
-        #define glGenVertexArrays    glGenVertexArraysAPPLE
-        #define glDeleteVertexArrays glDeleteVertexArraysAPPLE
-        #define glBindVertexArray    glBindVertexArrayAPPLE
+        #ifndef _GL_CORE_PROFILE
+            #define glGenVertexArrays    glGenVertexArraysAPPLE
+            #define glDeleteVertexArrays glDeleteVertexArraysAPPLE
+            #define glBindVertexArray    glBindVertexArrayAPPLE
+        #endif
 
         #define GL_LUMINANCE 0x1909
     #endif
@@ -574,7 +582,11 @@ namespace GAPI {
     char GLSL_HEADER_VERT[512];
     char GLSL_HEADER_FRAG[512];
 
+#ifdef _GL_CORE_PROFILE
+    bool GL_VER_3 = true;
+#else
     bool GL_VER_3 = false;
+#endif
 
 // Shader
     #ifndef FFP
@@ -1244,7 +1256,7 @@ namespace GAPI {
 #endif
 
     bool extSupport(const char *str) {
-        #if !defined(_GAPI_GLES2) && !_OS_MAC
+        #if !defined(_GAPI_GLES2) && (!_OS_MAC || defined(_GL_CORE_PROFILE))
         if (glGetStringi != NULL) {
             GLint count = 0;
             glGetIntegerv(GL_NUM_EXTENSIONS, &count); 
@@ -1430,6 +1442,22 @@ namespace GAPI {
         support.texHalfLinear  = support.colorHalf || extSupport("GL_ARB_texture_float") || extSupport("_texture_half_float_linear") || extSupport("_color_buffer_half_float");
  
         support.texHalf        = support.texHalfLinear || extSupport("_texture_half_float");
+
+        #ifdef _GL_CORE_PROFILE // always available, so not listed as extensions
+            support.VAO            = true;
+            support.depthTexture   = true;
+            support.shadowSampler  = true;
+            support.texNPOT        = true;
+            support.texRG          = true;
+            support.texMaxLevel    = true;
+            support.texBorder      = true;
+            support.colorFloat     = true;
+            support.colorHalf      = true;
+            support.texFloatLinear = true;
+            support.texFloat       = true;
+            support.texHalfLinear  = true;
+            support.texHalf        = true;
+        #endif
 
         #ifdef SDL2_GLES
             support.shaderBinary  = false; // TODO
